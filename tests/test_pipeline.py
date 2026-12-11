@@ -34,14 +34,16 @@ def test_latest_record_wins_for_same_identity_country_move():
     assert "USA" not in result.country_targets
 
 
-def test_different_names_for_same_id_are_quarantined():
+def test_different_names_for_same_id_are_not_quarantined():
     df = pd.DataFrame([
         sample_row("1", "Sam", "USA", "2024-01-01"),
         sample_row("1", "Vikas", "IND", "2024-01-02"),
     ])
+
     result = validate_and_split(df)
-    assert len(result.rejects) == 2
-    assert result.country_targets == {}
+
+    assert len(result.rejects) == 0
+    assert sum(len(target) for target in result.country_targets.values()) == 2
 
 
 def test_flatten_json_creates_one_row_per_transaction(tmp_path):
@@ -71,7 +73,7 @@ def test_missing_dob_is_reported_separately():
         "dob_availability"
     ]
 
-    assert dob_check["status"] == "FAIL"
+    assert dob_check["status"] == "INFO"
     assert dob_check["issue_count"] == 1
     assert len(result.rejects) == 0
 
@@ -88,8 +90,8 @@ def test_age_and_stale_member_calculations(tmp_path):
             "Member Name": "Peter",
             "Tier Type": "GLD",
             "Date of Birth": dob,
-            "Date of Enrollment": today - pd.Timedelta(days=365, unit="D"),
-            "Date of Flight": today - pd.Timedelta(days=120, unit="D"),
+            "Date of Enrollment": today - pd.Timedelta(days=365),
+            "Date of Flight": today - pd.Timedelta(days=120),
         }
     ])
 

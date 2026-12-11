@@ -6,7 +6,7 @@ This project implements a data engineering pipeline for the SkyPoints loyalty pl
 
 It processes member records from Excel files, a pipe-delimited H/D feed, and nested JSON redemption data.
 
-The pipeline performs data validation, date parsing, data transformation, quarantine handling, latest-record selection, country-wise output generation, and redemption JSON flattening.
+The pipeline performs data validation, date parsing, transformation, quarantine handling, latest-record selection, country-wise output generation, and redemption JSON flattening.
 
 ## Technology Stack
 
@@ -19,17 +19,13 @@ The pipeline performs data validation, date parsing, data transformation, quaran
 
 ## Input Files
 
-The pipeline processes the following input files:
-
 - data/AUS.xlsx
 - data/USA.xlsx
 - data/IND.xlsx
 - data/members_feed.txt
 - data/redemptions.json
 
-The H/D feed contains:
-- H records for column headers.
-- D records for member details.
+The H/D feed contains H records for headers and D records for member details.
 
 ## Pipeline Processing
 
@@ -50,22 +46,36 @@ Install dependencies:
 
 ```bash
 pip install -r requirements.txt
-
-## Run the Pipeline
-
-Run the pipeline:
-
-```bash
-python src/run.py
-
-## Run the Pipeline
-
-```bash
-python src/run.py
-
-## Run the Pipeline
+```
 
 Run the pipeline:
 
 ```bash
 python src/run.py
+```
+
+Run automated tests:
+
+```bash
+python -m pytest -q
+```
+
+## Test Results
+
+All 7 automated tests pass.
+
+The sample pipeline run processed 14 staged records, quarantined 1 invalid record, generated five country outputs, and flattened 2 redemption transactions.
+
+## Output Files
+
+Generated files are saved in the output folder:
+
+- staging_members.csv
+- rejected_members.csv
+- validation_results.csv
+- Country-specific member CSV files
+- redemptions_flat.csv
+
+## Snowflake SQL
+
+Snowflake SQL scripts are provided in the sql folder. They have not yet been executed against a live Snowflake account. Raw-file ingestion into Snowflake must be configured before running the SQL transformations.

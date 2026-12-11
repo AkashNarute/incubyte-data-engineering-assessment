@@ -78,4 +78,17 @@ Generated files are saved in the output folder:
 
 ## Snowflake SQL
 
-Snowflake SQL scripts are provided in the sql folder. They have not yet been executed against a live Snowflake account. Raw-file ingestion into Snowflake must be configured before running the SQL transformations.
+Snowflake SQL scripts are provided in the `sql` folder.
+
+The Snowflake workflow was executed and validated using the `SKYPOINTS_DB` database and `SKYPOINTS` schema.
+
+The workflow includes:
+
+- Raw member landing.
+- Member staging transformations.
+- Data quality rejection handling.
+- Latest-record-wins processing.
+- Country-specific target table generation.
+- Redemption JSON landing and flattening.
+
+The redemption JSON sample was loaded into the raw redemption landing table and flattened into two transaction records.

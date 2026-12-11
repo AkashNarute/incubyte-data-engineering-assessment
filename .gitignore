@@ -7,3 +7,7 @@ output/
 .idea/
 # Generated Snowflake landing export
 data/snowflake_member_landing.csv
+# Unused CSV copies of source data
+data/AUS.csv
+data/IND.csv
+data/USA.csv

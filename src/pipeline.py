@@ -365,4 +365,20 @@ def run_pipeline(data_dir: str | Path, ingested_at: str | None = None) -> Pipeli
 
         frames.append(hd_data)
 
-    return validate_and_split(pd.concat(frames, ignore_index=True))
+    non_empty_frames = [
+        frame for frame in frames if not frame.empty
+    ]
+
+    all_columns = list(dict.fromkeys(
+        col for frame in non_empty_frames for col in frame.columns
+    ))
+
+    cleaned_frames = [
+        frame.dropna(axis=1, how="all")
+        for frame in non_empty_frames
+    ]
+
+    combined = pd.concat(cleaned_frames, ignore_index=True)
+    combined = combined.reindex(columns=all_columns)
+
+    return validate_and_split(combined)

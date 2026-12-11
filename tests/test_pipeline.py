@@ -90,8 +90,8 @@ def test_age_and_stale_member_calculations(tmp_path):
             "Member Name": "Peter",
             "Tier Type": "GLD",
             "Date of Birth": dob,
-            "Date of Enrollment": today - pd.Timedelta(days=365),
-            "Date of Flight": today - pd.Timedelta(days=120),
+            "Date of Enrollment": today - pd.DateOffset(days=365),
+            "Date of Flight": today - pd.DateOffset(days=120),
         }
     ])
 

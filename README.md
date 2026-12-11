@@ -50,3 +50,22 @@ Install dependencies:
 
 ```bash
 pip install -r requirements.txt
+
+## Run the Pipeline
+
+Run the pipeline:
+
+```bash
+python src/run.py
+
+## Run the Pipeline
+
+```bash
+python src/run.py
+
+## Run the Pipeline
+
+Run the pipeline:
+
+```bash
+python src/run.py

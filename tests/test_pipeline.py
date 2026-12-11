@@ -1,7 +1,13 @@
 import json
 import pandas as pd
 from pathlib import Path
-from src.pipeline import _parse_date, flatten_redemptions, validate_and_split, load_country_file
+from src.pipeline import (
+    _parse_date,
+    flatten_redemptions,
+    validate_and_split,
+    load_country_file,
+    run_pipeline,
+)
 
 
 def sample_row(member_id, name, country, when):
@@ -102,3 +108,35 @@ def test_age_and_stale_member_calculations(tmp_path):
 
     assert result.loc[0, "age"] == 30
     assert bool(result.loc[0, "stale_member"]) is True
+
+def test_full_pipeline_processes_all_member_feeds():
+    project_root = Path(__file__).resolve().parents[1]
+    data_dir = project_root / "data"
+
+    result = run_pipeline(
+        data_dir,
+        ingested_at="2026-12-11T00:00:00+00:00",
+    )
+
+    assert len(result.staging) > 0
+    assert len(result.rejects) > 0
+
+    expected_countries = {"AU", "USA", "IND", "PHIL", "CAN"}
+
+    assert set(result.country_targets.keys()) == expected_countries
+
+    total_country_rows = sum(
+        len(frame) for frame in result.country_targets.values()
+    )
+
+    assert 0 < total_country_rows <= len(result.staging)
+
+    all_country_members = pd.concat(
+        result.country_targets.values(),
+        ignore_index=True,
+    )
+
+    assert all_country_members["member_name"].str.upper().is_unique
+
+    assert "dob_availability" in result.validations["check_name"].values
+    assert "dob_availability" in result.validations["check_name"].values

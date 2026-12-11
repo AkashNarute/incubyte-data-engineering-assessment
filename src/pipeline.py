@@ -373,12 +373,23 @@ def run_pipeline(data_dir: str | Path, ingested_at: str | None = None) -> Pipeli
         col for frame in non_empty_frames for col in frame.columns
     ))
 
-    cleaned_frames = [
-        frame.dropna(axis=1, how="all")
-        for frame in non_empty_frames
-    ]
+    cleaned_frames = []
+
+    for frame in non_empty_frames:
+        frame = frame.copy()
+
+        for col in DATE_COLUMNS:
+            if col in frame.columns:
+                frame[col] = frame[col].astype(object)
+
+        frame = frame.dropna(axis=1, how="all")
+        cleaned_frames.append(frame)
 
     combined = pd.concat(cleaned_frames, ignore_index=True)
     combined = combined.reindex(columns=all_columns)
+
+    for col in DATE_COLUMNS:
+        if col in combined.columns:
+            combined[col] = pd.to_datetime(combined[col], errors="coerce")
 
     return validate_and_split(combined)

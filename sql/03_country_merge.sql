@@ -1,6 +1,8 @@
 
 -- Select the latest valid record for each normalized MEMBER_NAME.
 -- SOURCE_UPDATED_AT is preferred; INGESTED_AT is the fallback.
+USE DATABASE SKYPOINTS_DB;
+USE SCHEMA SKYPOINTS;
 
 CREATE OR REPLACE TEMP TABLE LATEST_MEMBER AS
 SELECT *

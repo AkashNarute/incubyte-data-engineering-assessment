@@ -1,58 +1,114 @@
 
--- Step 1: Normalize raw member records and safely parse dates.
+USE SCHEMA SKYPOINTS_DB.SKYPOINTS;
+
+-- Step 1: Normalize all country formats and the H/D feed.
 CREATE OR REPLACE TEMP TABLE STG_MEMBER_NORMALIZED AS
-SELECT
-    NULLIF(TRIM(RAW_PAYLOAD:member_id::VARCHAR), '') AS MEMBER_ID,
-    NULLIF(TRIM(RAW_PAYLOAD:member_name::VARCHAR), '') AS MEMBER_NAME,
+WITH SOURCE_DATA AS (
+    SELECT
+        COALESCE(
+            RAW_PAYLOAD:member_id::VARCHAR,
+            RAW_PAYLOAD:"Unique ID"::VARCHAR,
+            RAW_PAYLOAD:"ID"::VARCHAR
+        ) AS MEMBER_ID,
 
-    COALESCE(
-        TRY_TO_DATE(RAW_PAYLOAD:enrollment_date::VARCHAR, 'YYYY-MM-DD'),
-        TRY_TO_DATE(RAW_PAYLOAD:enrollment_date::VARCHAR, 'YYYYMMDD'),
-        TRY_TO_DATE(RAW_PAYLOAD:enrollment_date::VARCHAR, 'MMDDYYYY')
-    ) AS ENROLLMENT_DATE,
+        COALESCE(
+            RAW_PAYLOAD:member_name::VARCHAR,
+            RAW_PAYLOAD:"Member Name"::VARCHAR,
+            RAW_PAYLOAD:"Name"::VARCHAR
+        ) AS MEMBER_NAME,
 
-    COALESCE(
-        TRY_TO_DATE(RAW_PAYLOAD:flight_date::VARCHAR, 'YYYY-MM-DD'),
-        TRY_TO_DATE(RAW_PAYLOAD:flight_date::VARCHAR, 'YYYYMMDD'),
-        TRY_TO_DATE(RAW_PAYLOAD:flight_date::VARCHAR, 'MMDDYYYY')
-    ) AS FLIGHT_DATE,
+        COALESCE(
+            RAW_PAYLOAD:enrollment_date::VARCHAR,
+            RAW_PAYLOAD:"Date of Enrollment"::VARCHAR,
+            RAW_PAYLOAD:"EnrollmentDate"::VARCHAR
+        ) AS ENROLLMENT_RAW,
 
-    NULLIF(TRIM(RAW_PAYLOAD:tier_code::VARCHAR), '') AS TIER_CODE,
-    NULLIF(TRIM(RAW_PAYLOAD:agent_name::VARCHAR), '') AS AGENT_NAME,
-    NULLIF(TRIM(RAW_PAYLOAD:state::VARCHAR), '') AS STATE,
-    UPPER(NULLIF(TRIM(RAW_PAYLOAD:country::VARCHAR), '')) AS COUNTRY,
-    NULLIF(TRIM(RAW_PAYLOAD:post_code::VARCHAR), '') AS POST_CODE,
+        COALESCE(
+            RAW_PAYLOAD:flight_date::VARCHAR,
+            RAW_PAYLOAD:"Date of Flight"::VARCHAR,
+            RAW_PAYLOAD:"Flight Date"::VARCHAR,
+            RAW_PAYLOAD:"FlightDate"::VARCHAR
+        ) AS FLIGHT_RAW,
 
-    COALESCE(
-        TRY_TO_DATE(RAW_PAYLOAD:dob::VARCHAR, 'YYYY-MM-DD'),
-        TRY_TO_DATE(RAW_PAYLOAD:dob::VARCHAR, 'YYYYMMDD'),
-        TRY_TO_DATE(RAW_PAYLOAD:dob::VARCHAR, 'MMDDYYYY')
-    ) AS DOB,
+        COALESCE(
+            RAW_PAYLOAD:tier_code::VARCHAR,
+            RAW_PAYLOAD:"Tier Type"::VARCHAR,
+            RAW_PAYLOAD:"TierCode"::VARCHAR
+        ) AS TIER_CODE,
 
-    UPPER(NULLIF(TRIM(RAW_PAYLOAD:is_active::VARCHAR), '')) AS IS_ACTIVE,
-    NULLIF(TRIM(RAW_PAYLOAD:member_type::VARCHAR), '') AS MEMBER_TYPE,
+        COALESCE(
+            RAW_PAYLOAD:dob::VARCHAR,
+            RAW_PAYLOAD:"Date of Birth"::VARCHAR,
+            RAW_PAYLOAD:"DOB"::VARCHAR
+        ) AS DOB_RAW,
 
-    SOURCE_FILE,
-    SOURCE_ROW_NUMBER,
-    INGESTED_AT,
-    TRY_TO_TIMESTAMP_NTZ(RAW_PAYLOAD:source_updated_at::VARCHAR)
-        AS SOURCE_UPDATED_AT,
+        COALESCE(
+            RAW_PAYLOAD:member_type::VARCHAR,
+            RAW_PAYLOAD:"Individual or Corporate"::VARCHAR
+        ) AS MEMBER_TYPE,
 
-    RAW_PAYLOAD
-FROM SKYPOINTS.RAW_MEMBER_LANDING;
+        RAW_PAYLOAD,
+        SOURCE_COUNTRY,
+        SOURCE_FILE,
+        SOURCE_ROW_NUMBER,
+        INGESTED_AT
+    FROM RAW_MEMBER_LANDING
+),
+PARSED AS (
+    SELECT
+        MEMBER_ID,
+        MEMBER_NAME,
+
+        COALESCE(
+            TRY_TO_DATE(LEFT(ENROLLMENT_RAW, 10), 'YYYY-MM-DD'),
+            TRY_TO_DATE(ENROLLMENT_RAW, 'MMDDYYYY'),
+            TRY_TO_DATE(ENROLLMENT_RAW, 'YYYYMMDD')
+        )  AS ENROLLMENT_DATE,
+
+        COALESCE(
+            TRY_TO_DATE(LEFT(FLIGHT_RAW, 10), 'YYYY-MM-DD'),
+            TRY_TO_DATE(FLIGHT_RAW, 'MMDDYYYY'),
+            TRY_TO_DATE(FLIGHT_RAW, 'YYYYMMDD')
+        ) AS FLIGHT_DATE,
+
+        TIER_CODE,
+        COALESCE(RAW_PAYLOAD:agent_name::VARCHAR, '') AS AGENT_NAME,
+        RAW_PAYLOAD:state::VARCHAR AS STATE,
+        UPPER(COALESCE(RAW_PAYLOAD:country::VARCHAR, SOURCE_COUNTRY)) AS COUNTRY,
+        RAW_PAYLOAD:post_code::VARCHAR AS POST_CODE,
+
+        COALESCE(
+            TRY_TO_DATE(LEFT(DOB_RAW, 10), 'YYYY-MM-DD'),
+            TRY_TO_DATE(DOB_RAW, 'YYYYMMDD'),
+            TRY_TO_DATE(LPAD(DOB_RAW, 8, '0'), 'MMDDYYYY')
+        ) AS DOB,
+
+        UPPER(RAW_PAYLOAD:is_active::VARCHAR) AS IS_ACTIVE,
+        MEMBER_TYPE,
+        SOURCE_FILE,
+        SOURCE_ROW_NUMBER,
+        INGESTED_AT,
+        TRY_TO_TIMESTAMP_NTZ(RAW_PAYLOAD:source_updated_at::VARCHAR)
+            AS SOURCE_UPDATED_AT,
+        RAW_PAYLOAD,
+        ENROLLMENT_RAW,
+        FLIGHT_RAW,
+        DOB_RAW
+    FROM SOURCE_DATA
+)
+SELECT * FROM PARSED;
 
 
--- Step 2: Quarantine records with missing mandatory fields
--- or invalid supplied dates.
-INSERT INTO SKYPOINTS.DQ_REJECTS (
+-- Step 2: Record data-quality failures.
+INSERT INTO DQ_REJECTS (
     SOURCE_FILE, SOURCE_ROW_NUMBER, MEMBER_ID, ISSUE_CODE, ISSUE_DETAIL
 )
 SELECT
     N.SOURCE_FILE,
     N.SOURCE_ROW_NUMBER,
     N.MEMBER_ID,
-    F.VALUE::VARCHAR AS ISSUE_CODE,
-    'Member record failed staging validation' AS ISSUE_DETAIL
+    F.VALUE::VARCHAR,
+    'Member record failed staging validation'
 FROM STG_MEMBER_NORMALIZED N,
 LATERAL FLATTEN(
     INPUT => ARRAY_COMPACT(ARRAY_CONSTRUCT(
@@ -61,13 +117,13 @@ LATERAL FLATTEN(
         IFF(N.ENROLLMENT_DATE IS NULL, 'INVALID_OR_MISSING_ENROLLMENT_DATE', NULL),
         IFF(N.COUNTRY IS NULL, 'MISSING_COUNTRY', NULL),
         IFF(
-            NULLIF(TRIM(N.RAW_PAYLOAD:flight_date::VARCHAR), '') IS NOT NULL
+            NULLIF(TRIM(N.FLIGHT_RAW), '') IS NOT NULL
             AND N.FLIGHT_DATE IS NULL,
             'INVALID_FLIGHT_DATE',
             NULL
         ),
         IFF(
-            NULLIF(TRIM(N.RAW_PAYLOAD:dob::VARCHAR), '') IS NOT NULL
+            NULLIF(TRIM(N.DOB_RAW), '') IS NOT NULL
             AND N.DOB IS NULL,
             'INVALID_DOB',
             NULL
@@ -76,8 +132,8 @@ LATERAL FLATTEN(
 ) F;
 
 
--- Step 3: Insert only valid records into staging.
-INSERT INTO SKYPOINTS.STG_MEMBER (
+-- Step 3: Insert valid records into staging.
+INSERT INTO STG_MEMBER (
     MEMBER_ID, MEMBER_NAME, ENROLLMENT_DATE, FLIGHT_DATE, TIER_CODE,
     AGENT_NAME, STATE, COUNTRY, POST_CODE, DOB, IS_ACTIVE, MEMBER_TYPE,
     AGE, STALE_MEMBER, SOURCE_FILE, SOURCE_ROW_NUMBER, SOURCE_UPDATED_AT,
@@ -106,19 +162,19 @@ SELECT
             1,
             0
         )
-    ) AS AGE,
+    ),
 
     IFF(
         FLIGHT_DATE IS NULL,
         NULL,
         DATEDIFF(day, FLIGHT_DATE, CURRENT_DATE()) > 90
-    ) AS STALE_MEMBER,
+    ),
 
     SOURCE_FILE,
     SOURCE_ROW_NUMBER,
     SOURCE_UPDATED_AT,
     INGESTED_AT,
-    SHA2(TO_JSON(RAW_PAYLOAD), 256) AS RECORD_HASH
+    SHA2(TO_JSON(RAW_PAYLOAD), 256)
 
 FROM STG_MEMBER_NORMALIZED
 WHERE MEMBER_ID IS NOT NULL
@@ -126,10 +182,10 @@ WHERE MEMBER_ID IS NOT NULL
   AND ENROLLMENT_DATE IS NOT NULL
   AND COUNTRY IS NOT NULL
   AND (
-      NULLIF(TRIM(RAW_PAYLOAD:flight_date::VARCHAR), '') IS NULL
+      NULLIF(TRIM(FLIGHT_RAW), '') IS NULL
       OR FLIGHT_DATE IS NOT NULL
   )
   AND (
-      NULLIF(TRIM(RAW_PAYLOAD:dob::VARCHAR), '') IS NULL
+      NULLIF(TRIM(DOB_RAW), '') IS NULL
       OR DOB IS NOT NULL
   );

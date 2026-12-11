@@ -5,3 +5,5 @@ output/
 *.py[cod]
 .env
 .idea/
+# Generated Snowflake landing export
+data/snowflake_member_landing.csv
